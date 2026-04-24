@@ -1,69 +1,173 @@
-# Motive-Installation-Management-Platform
+# Motive Installation Management Platform
 
+Internal platform for managing fleet installation projects end-to-end —
+Salesforce intake → vendor assignment → field completion → billing → Coupa.
 
-## Available Scripts
+- **Backend**: NestJS + PostgreSQL (`backend/`)
+- **Frontend**: Next.js 14 App Router + Tailwind (`frontend/`)
+- **Personas**: Admin, Project Manager (incl. IL specialisation), Partner Manager (vendor), Customer
 
-In the project directory, you can run:
+For the full feature inventory and architecture, see [PRD.md](PRD.md), [BRD.md](BRD.md),
+and the user journeys at `AIM_User_Journeys_V1 (5).html`.
+For secrets management, see [SECRETS.md](SECRETS.md).
 
-### `npm start`
+---
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+## Quickstart — Demo Mode (no credentials, no Postgres needed)
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+Demo Mode runs the **frontend against an in-browser mock handler** — every
+API call is served from `frontend/src/lib/mock/handler.ts` instead of hitting
+the backend. You can explore the entire UI without setting up Postgres,
+Okta, or any integration.
 
-### `npm test`
+### Prerequisites
+- Node.js 20+ (`node -v`)
+- npm 10+
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+### Run it (one terminal)
 
-### `npm run build`
+```bash
+cd frontend
+npm install
+npm run dev:demo
+```
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Open http://localhost:3000 — you'll land on the login page. In Demo Mode the
+"login" buttons short-circuit and load you in as one of four personas:
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+| Persona | Portal | What you can demo |
+|---|---|---|
+| **Sarah Johnson** | `/dashboard` | PM + IL: team rollup, projects, escalations, scope amendments |
+| **Alex Rivera** | `/dashboard` + `/admin` | Admin tools: View As, OOO grants, snapshots, audit log |
+| **Jordan Patel** | `/vendor` | Vendor: tasks, schedule, complete-install / no-show, billing submit |
+| **Sam Chen** | `/portal` | Customer: projects, vehicles, documents+signing, invoices, service requests, fleet linking |
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+That's it — no backend running, no database. The mock handler simulates ~150ms
+of latency per call so the UI feels real.
 
-### `npm run eject`
+### Optional: run the backend in demo mode too
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+You only need this if you want to exercise the real API endpoints (e.g.
+test the new V2 modules — work-orders, escalations, scope amendments,
+documents, etc). Requires PostgreSQL running locally.
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+```bash
+# Terminal 1 — Postgres (your choice; example with Docker)
+docker run --name motive-pg -p 5432:5432 \
+  -e POSTGRES_USER=motive -e POSTGRES_PASSWORD=motive \
+  -e POSTGRES_DB=motive_platform -d postgres:16
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+# Terminal 2 — Backend
+cd backend
+npm install
+npm run start:dev:demo     # generates ephemeral JWT secrets, runs migrations,
+                            # seeds the V2 demo data, starts the server
+```
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+Then in `frontend/scripts/dev-env.sh`, set `NEXT_PUBLIC_DEMO_MODE=false`
+(or pass it inline) to make the frontend hit the real backend:
 
-## Learn More
+```bash
+cd frontend
+NEXT_PUBLIC_DEMO_MODE=false npm run dev
+```
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+The seed data (see [backend/database/migrations/0023_seed_v2_demo_data.sql](backend/database/migrations/0023_seed_v2_demo_data.sql))
+gives you 2 projects, 1 active escalation, 1 OOO grant, 1 scope amendment,
+2 documents pending signature, 2 service requests, 1 invoice, and sample
+fleet-app vehicles ready to link.
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+---
 
-### Code Splitting
+## What's in Demo Mode
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+### What works (mocked or real)
+- All 4 portals navigable end-to-end
+- Login as any of 4 demo personas (one click)
+- Project list, work orders, vehicles, tasks, billing
+- View As / impersonation flow
+- OOO permission grants (create, revoke, auto-expire)
+- 24h no-show escalation queue
+- Scope amendments (submit, approve, apply)
+- Customer documents + e-signature
+- Customer invoices + line-item detail
+- Customer service requests + threaded replies
+- Fleet App "link from My Fleet" flow
 
-### Analyzing the Bundle Size
+### What does NOT work in Demo Mode
+- **No real Okta / Salesforce / Coupa / SendGrid** — these are stubbed.
+  Mock email "dispatch" logs to console.
+- **No real Postgres** if you're frontend-only. Bringing up the backend
+  unlocks real persistence and real event emission.
+- **No real fleet integration** — the fleet vehicle list is seeded.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+To wire up real integrations, see [SECRETS.md](SECRETS.md) for the four
+supported secret-injection paths (1Password CLI, direnv + keychain, cloud
+secret manager, or shell exports).
 
-### Making a Progressive Web App
+---
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+## Useful npm scripts
 
-### Advanced Configuration
+### Backend (`cd backend`)
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
+| Script | What it does |
+|---|---|
+| `npm run start:dev:demo` | Sources `scripts/dev-env.sh` (ephemeral secrets), runs migrations, starts server in watch mode |
+| `npm run start:dev:op` | Same but reads secrets from 1Password CLI (requires `op` installed + signed in) |
+| `npm run start:dev` | Assumes env vars already exported (e.g. via direnv); fails fast if not |
+| `npm run migrate:demo` | Runs migrations only, with demo env |
+| `npm run migrate:op` | Runs migrations only, with 1Password env |
 
-### Deployment
+### Frontend (`cd frontend`)
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
+| Script | What it does |
+|---|---|
+| `npm run dev:demo` | Loads mock handler, starts Next.js on port 3000 |
+| `npm run dev:op` | Real backend mode, env from 1Password CLI |
+| `npm run dev` | Real backend mode, env already exported |
+| `npm run build` | Production build |
+| `npm run type-check` | TypeScript check, no emit |
 
-### `npm run build` fails to minify
+---
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+## Project layout
+
+```
+.
+├── backend/              # NestJS API
+│   ├── src/modules/      # Feature modules (one per bounded context)
+│   ├── database/
+│   │   ├── migrations/   # Numbered SQL migrations (0001–0023)
+│   │   └── runner.ts     # Migration runner (npm run migrate)
+│   └── scripts/          # dev-env.sh, op.env.tpl
+├── frontend/             # Next.js App Router
+│   ├── src/app/(internal)/   # Admin + PM + IL portal (/dashboard, /admin)
+│   ├── src/app/(vendor)/     # Vendor portal (/vendor)
+│   ├── src/app/(customer)/   # Customer portal (/portal)
+│   ├── src/lib/mock/         # In-browser mock handler (Demo Mode)
+│   └── scripts/              # dev-env.sh, op.env.tpl
+├── PRD.md                # Product requirements
+├── BRD.md                # Business requirements
+├── SECRETS.md            # Secrets management (read before running real APIs)
+├── DEMO_MODE.md          # Deeper notes on the mock layer
+└── README.md             # You are here
+```
+
+---
+
+## Troubleshooting
+
+**"Refusing to start: 3 required env var(s) are missing"** — you ran
+`npm run start:dev` directly without exporting env vars first. Use
+`npm run start:dev:demo` for the bootstrap path.
+
+**Frontend hits a real backend instead of mocks** — check
+`NEXT_PUBLIC_DEMO_MODE=true` is set when running `next dev`. The `dev:demo`
+script handles this automatically.
+
+**Migrations fail with "relation does not exist"** — you're on a fresh DB
+that hasn't run migrations. Run `npm run migrate:demo` from `backend/` first.
+
+**Port 5001 / 3000 already in use** — set `PORT=5002` (backend) or pass
+`--port 3001` (frontend) before the dev command.
