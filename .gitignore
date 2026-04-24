@@ -1,0 +1,62 @@
+# =============================================================================
+# Repo-wide ignores. Per-package ignores live in backend/.gitignore and
+# frontend/.gitignore.
+# =============================================================================
+
+# ── Secrets — NEVER COMMIT ──────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+
+# Common secret-bearing files
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+secrets/
+.secrets/
+*.secret
+service-account*.json
+credentials.json
+gcloud-key*.json
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Build output
+dist/
+build/
+.next/
+.turbo/
+*.tsbuildinfo
+
+# Coverage / test
+coverage/
+.nyc_output/
+
+# Logs
+*.log
+logs/
+
+# Local databases
+*.sqlite
+*.sqlite3
+*.db
+pgdata/
